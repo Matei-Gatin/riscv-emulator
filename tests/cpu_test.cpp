@@ -661,4 +661,34 @@ TEST_F(CpuStoreTest, IllegalFunct3ThrowsAndChangesNothing) {
     EXPECT_EQ(m_cpu.pc(), kStartPc);
 }
 
+class CpuBranchTest : public CpuTest {};
+
+constexpr std::uint32_t kBeqX1X2Offset8 {0x00208463};
+constexpr std::uint32_t kAddiX2X0Imm10 {0x00a00113};
+constexpr std::uint32_t kBeqX1X2Offset6 {0x00208363};
+
+TEST_F(CpuBranchTest, BeqWithImm8Adds8ToPC) {
+    EXPECT_EQ(m_cpu.pc(), 0);
+
+    runInstruction(kAddiX1X0Imm10);
+    runInstruction(kAddiX2X0Imm10);
+    EXPECT_EQ(m_cpu.pc(), 8);
+
+    runInstruction(kBeqX1X2Offset8);
+    EXPECT_EQ(m_cpu.pc(), 16);
+}
+
+TEST_F(CpuBranchTest, BeqWithImm6ThrowsAndLeavesPCUntouched) {
+    EXPECT_EQ(m_cpu.pc(), 0);
+
+    runInstruction(kAddiX1X0Imm10);
+    runInstruction(kAddiX2X0Imm10);
+    EXPECT_EQ(m_cpu.pc(), 8);
+
+    const std::uint32_t pcBeforeStore {m_cpu.pc()};
+    m_memory.write32(pcBeforeStore, kBeqX1X2Offset6);
+
+    EXPECT_THROW(m_cpu.step(), std::invalid_argument);
+    EXPECT_EQ(pcBeforeStore, 8);
+}
 }

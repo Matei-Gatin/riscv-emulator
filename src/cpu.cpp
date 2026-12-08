@@ -72,6 +72,15 @@ enum class StoreFunct3 : std::uint8_t {
     Sw = 0b010,
 };
 
+enum class BranchFunct3 : std::uint8_t {
+    Beq = 0x0,  // equal
+    Bne = 0x1,  // not equal
+    Blt = 0x4,  // less then (signed)
+    Bge = 0x5,  // greater equal (signed)
+    Bltu = 0x6, // less then unsigned
+    Bgeu = 0x7, // greater equal unsigned
+};
+
 }
 
 void Cpu::executeLoad(const std::uint32_t instruction) {
@@ -237,9 +246,52 @@ void Cpu::executeStore(const std::uint32_t instruction) {
     }
 }
 
+bool Cpu::executeBranch(const std::uint32_t instruction) {
+    const std::uint32_t imm {static_cast<std::uint32_t>(decoder::immB(instruction))};
+    const std::uint32_t rs1 {m_registers.read(decoder::rs1(instruction))};
+    const std::uint32_t rs2 {m_registers.read(decoder::rs2(instruction))};
+
+    bool isOverridden {false};
+    switch (static_cast<BranchFunct3>(decoder::funct3(instruction))) {
+        case BranchFunct3::Beq:
+            isOverridden = rs1 == rs2;
+            break;
+        case BranchFunct3::Bne:
+            isOverridden = rs1 != rs2;
+            break;
+        case BranchFunct3::Blt:
+            isOverridden = static_cast<std::int32_t>(rs1) < static_cast<std::int32_t>(rs2);
+            break;
+        case BranchFunct3::Bge:
+            isOverridden = static_cast<std::int32_t>(rs1) >= static_cast<std::int32_t>(rs2);
+            break;
+        case BranchFunct3::Bltu:
+            isOverridden = rs1 < rs2;
+            break;
+        case BranchFunct3::Bgeu:
+            isOverridden = rs1 >= rs2;
+            break;
+        default:
+            throw std::invalid_argument(
+                    std::format("illegal branch instruction: 0x{:08x}", instruction));
+    }
+
+    if (isOverridden) {
+        const std::uint32_t addr {m_pc + imm};
+        if (addr % kInstructionSize != 0) {
+            throw std::invalid_argument(std::format("m_pc must be a multiple of 4: {}", m_pc));
+        }
+
+        m_pc = addr;
+    }
+
+    return isOverridden;
+}
+
 void Cpu::step() {
     const std::uint32_t instruction {m_memory.read32(m_pc)};
 
+    bool isOverridden = false;
     switch (static_cast<Opcode>(decoder::opcode(instruction))) {
         case Opcode::Load:
             executeLoad(instruction);
@@ -262,6 +314,7 @@ void Cpu::step() {
             executeLui(instruction);
             break;
         case Opcode::Branch:
+            isOverridden = executeBranch(instruction);
             break;
         case Opcode::Jalr:
             break;
@@ -274,5 +327,7 @@ void Cpu::step() {
                     "unknown opcode in instruction 0x{:08x} at pc 0x{:08x}", instruction, m_pc));
     }
 
-    m_pc += kInstructionSize;
+    if (!isOverridden) {
+        m_pc += kInstructionSize;
+    }
 }

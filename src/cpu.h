@@ -38,6 +38,8 @@ private:
     void executeAuipc(std::uint32_t instruction);
 
     void executeStore(std::uint32_t instruction);
+
+    [[nodiscard]] bool executeBranch(std::uint32_t instruction);
 };
 
 #endif // VM_PROJECT_CPU_H
