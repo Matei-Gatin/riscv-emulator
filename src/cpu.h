@@ -36,6 +36,8 @@ private:
     void executeLui(std::uint32_t instruction);
 
     void executeAuipc(std::uint32_t instruction);
+
+    void executeStore(std::uint32_t instruction);
 };
 
 #endif // VM_PROJECT_CPU_H

@@ -66,6 +66,12 @@ enum class OpInstruction : std::uint16_t {
     Sra = opInstructionKey(kFunct7Arithmetic, 0x5),
 };
 
+enum class StoreFunct3 : std::uint8_t {
+    Sb = 0b000,
+    Sh = 0b001,
+    Sw = 0b010,
+};
+
 }
 
 void Cpu::executeLoad(const std::uint32_t instruction) {
@@ -208,6 +214,29 @@ void Cpu::executeAuipc(const std::uint32_t instruction) {
     m_registers.write(decoder::rd(instruction), imm + m_pc);
 }
 
+void Cpu::executeStore(const std::uint32_t instruction) {
+    const std::uint32_t rs2 {m_registers.read(decoder::rs2(instruction))};
+
+    const std::uint32_t offset {static_cast<std::uint32_t>(decoder::immS(instruction))};
+    const std::uint32_t baseAddress {m_registers.read(decoder::rs1(instruction))};
+    const std::uint32_t fullAddress {offset + baseAddress};
+
+    switch (static_cast<StoreFunct3>(decoder::funct3(instruction))) {
+        case StoreFunct3::Sb:
+            m_memory.write8(fullAddress, static_cast<std::uint8_t>(rs2));
+            break;
+        case StoreFunct3::Sh:
+            m_memory.write16(fullAddress, static_cast<std::uint16_t>(rs2));
+            break;
+        case StoreFunct3::Sw:
+            m_memory.write32(fullAddress, rs2);
+            break;
+        default:
+            throw std::invalid_argument(
+                    std::format("illegal store instruction: 0x{:08x}", instruction));
+    }
+}
+
 void Cpu::step() {
     const std::uint32_t instruction {m_memory.read32(m_pc)};
 
@@ -224,6 +253,7 @@ void Cpu::step() {
             executeAuipc(instruction);
             break;
         case Opcode::Store:
+            executeStore(instruction);
             break;
         case Opcode::Op:
             executeOp(instruction);

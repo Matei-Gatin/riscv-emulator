@@ -5,6 +5,8 @@
 #include <cstdint>
 #include <stdexcept>
 
+#include "decoder.h"
+
 namespace {
 
 constexpr std::uint32_t kDataAddress {100};
@@ -573,6 +575,90 @@ TEST_F(CpuAuipcTest, AuipcWithZeroImmediateReadsPc) {
     runInstruction(kAuipcX1Imm0);
 
     EXPECT_EQ(m_cpu.registers().read(kX1), kPcAfterOneStep);
+}
+
+class CpuStoreTest : public CpuTest {};
+
+constexpr std::uint32_t kAddiX2X0Value0xAA {0x0AA00113};
+constexpr std::uint32_t kAddiX1X0Value100 {0x06400093};
+constexpr std::uint32_t kSbX2Offset0X1 {0x00208023};
+constexpr std::uint32_t kShX1Offset0X2 {0x00111023};
+constexpr std::uint32_t kAddiX2X0Value100 {0x06400113};
+constexpr std::uint32_t kSwX1Offset0X2 {0x00112023};
+constexpr std::uint32_t kSbX2OffsetMinus4X1 {0xFE208E23};
+constexpr std::uint32_t kLuiX1Imm0x100 {0x001000B7};
+constexpr std::uint32_t kSwX2OffsetMinus2X1 {0xFE20AF23};
+constexpr std::uint32_t kStoreWithIllegalFunct3 {0x00003023};
+constexpr std::uint32_t kMemorySize {0x100000};
+constexpr std::uint32_t kLastHalfWordAddress {kMemorySize - 2};
+
+TEST_F(CpuStoreTest, SbStoresOnly1Byte) {
+    m_memory.write32(kDataAddress, 0xFFFFFFFF);
+
+    runInstruction(kAddiX2X0Value0xAA);
+    runInstruction(kAddiX1X0Value100);
+    runInstruction(kSbX2Offset0X1);
+
+    EXPECT_EQ(m_memory.read32(kDataAddress), 0xFFFFFFAA);
+}
+
+TEST_F(CpuStoreTest, ShStoresOnly2Bytes) {
+    m_memory.write32(kDataAddress, 0xAAAAAAAA);
+
+    runInstruction(kAddiX1X0ImmMinus1);
+    runInstruction(kAddiX2X0Value100);
+    runInstruction(kShX1Offset0X2);
+
+    EXPECT_EQ(m_memory.read32(kDataAddress), 0xAAAAFFFF);
+}
+
+TEST_F(CpuStoreTest, SwStores4BytesInLittleEndian) {
+    m_memory.write32(kDataAddress, 0xAAAAAAAA);
+
+    runInstruction(kLuiX1Imm0x12345);
+    runInstruction(kAddiX1X1Imm0x678);
+    runInstruction(kAddiX2X0Value100);
+
+    runInstruction(kSwX1Offset0X2);
+
+    EXPECT_EQ(m_memory.read8(kDataAddress), 0x78);
+    EXPECT_EQ(m_memory.read8(kDataAddress + 1), 0x56);
+    EXPECT_EQ(m_memory.read8(kDataAddress + 2), 0x34);
+    EXPECT_EQ(m_memory.read8(kDataAddress + 3), 0x12);
+}
+
+TEST_F(CpuStoreTest, NegativeOffsetStoresBelowBaseAddress) {
+    m_memory.write32(kDataAddress - 4, 0xFFFFFFFF);
+
+    runInstruction(kAddiX2X0Value0xAA);
+    runInstruction(kAddiX1X0Value100);
+    runInstruction(kSbX2OffsetMinus4X1);
+
+    EXPECT_EQ(m_memory.read32(kDataAddress - 4), 0xFFFFFFAA);
+}
+
+TEST_F(CpuStoreTest, StoreCrossingEndOfMemoryThrowsAndChangesNothing) {
+    ASSERT_EQ(m_memory.size(), kMemorySize);
+    m_memory.write16(kLastHalfWordAddress, 0xAAAA);
+
+    runInstruction(kLuiX1Imm0x100);
+    runInstruction(kAddiX2X0ImmMinus1);
+    const std::uint32_t pcBeforeStore {m_cpu.pc()};
+    m_memory.write32(pcBeforeStore, kSwX2OffsetMinus2X1);
+
+    EXPECT_THROW(m_cpu.step(), std::out_of_range);
+
+    EXPECT_EQ(m_memory.read16(kLastHalfWordAddress), 0xAAAA);
+    EXPECT_EQ(m_cpu.pc(), pcBeforeStore);
+}
+
+TEST_F(CpuStoreTest, IllegalFunct3ThrowsAndChangesNothing) {
+    m_memory.write32(m_cpu.pc(), kStoreWithIllegalFunct3);
+
+    EXPECT_THROW(m_cpu.step(), std::invalid_argument);
+
+    EXPECT_EQ(m_memory.read32(kStartPc), kStoreWithIllegalFunct3);
+    EXPECT_EQ(m_cpu.pc(), kStartPc);
 }
 
 }
