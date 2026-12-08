@@ -37,3 +37,11 @@ UBSan, and checks the code with clang-tidy.
 
 - `src/` the emulator (`memory`, `registers`, `decoder`, `cpu`)
 - `tests/` GoogleTest tests, one file per source file
+
+## References
+
+- [The RISC-V Instruction Set Manual, Volume I: Unprivileged ISA](https://github.com/riscv/riscv-isa-manual/releases):
+  the specification this emulator follows
+- [Comprehensive Guide to 32-Bit RISC-V Assembly Programming (RV32I)](https://gist.github.com/robert-saramet/1b9ef3cac5a8345c90d84ac1ac4a8d2b)
+  by robert-saramet: a readable summary of the registers, formats, instructions and calling
+  convention
