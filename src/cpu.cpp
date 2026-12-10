@@ -19,6 +19,17 @@ constexpr std::uint16_t opInstructionKey(const std::uint8_t funct7, const std::u
                                       funct3);
 }
 
+constexpr std::uint32_t calculateTarget(const std::uint32_t pc, const std::uint32_t imm) {
+    const std::uint32_t target = pc + imm;
+
+    if (target % kInstructionSize != 0) {
+        throw std::invalid_argument(
+                std::format("misaligned branch target 0x{:08x} at pc 0x{:08x}", target, pc));
+    }
+
+    return target;
+}
+
 enum class Opcode : std::uint8_t {
     Load = 0x03,
     MiscMem = 0x0F,
@@ -280,13 +291,25 @@ bool Cpu::executeBranch(const std::uint32_t instruction) {
         return false;
     }
 
-    const std::uint32_t target {m_pc + imm};
-    if (target % kInstructionSize != 0) {
-        throw std::invalid_argument(
-                std::format("misaligned branch target 0x{:08x} at pc 0x{:08x}", target, m_pc));
-    }
+    // const std::uint32_t target {m_pc + imm};
+    // if (target % kInstructionSize != 0) {
+    //     throw std::invalid_argument(
+    //             std::format("misaligned branch target 0x{:08x} at pc 0x{:08x}", target, m_pc));
+    // }
 
+    m_pc = calculateTarget(m_pc, imm);
+    return true;
+}
+
+bool Cpu::executeJal(const std::uint32_t instruction) {
+    const std::uint32_t offset {static_cast<std::uint32_t>(decoder::immJ(instruction))};
+    const std::uint32_t target {
+            calculateTarget(m_pc, offset)}; // if this doesn't throw it means if fine
+
+    const std::uint32_t rd {decoder::rd(instruction)}; // index of the register to write in
+    m_registers.write(rd, m_pc + kInstructionSize);
     m_pc = target;
+
     return true;
 }
 
@@ -318,9 +341,10 @@ void Cpu::step() {
         case Opcode::Branch:
             pcWritten = executeBranch(instruction);
             break;
-        case Opcode::Jalr:
+        case Opcode::Jalr: // Jump and Link Register
             break;
-        case Opcode::Jal:
+        case Opcode::Jal: // jump and link
+            pcWritten = executeJal(instruction);
             break;
         case Opcode::System:
             break;

@@ -40,6 +40,8 @@ private:
     void executeStore(std::uint32_t instruction);
 
     [[nodiscard]] bool executeBranch(std::uint32_t instruction);
+
+    [[nodiscard]] bool executeJal(std::uint32_t instruction);
 };
 
 #endif // VM_PROJECT_CPU_H
