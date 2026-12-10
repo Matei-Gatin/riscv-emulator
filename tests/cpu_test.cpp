@@ -26,6 +26,7 @@ constexpr std::uint32_t kAddiX1X0ImmMinus16 {0xFF000093};
 constexpr std::uint32_t kAddiX2X0Imm1 {0x00100113};
 constexpr std::uint32_t kAddiX2X0Imm4 {0x00400113};
 constexpr std::uint32_t kAddiX2X0Imm6 {0x00600113};
+constexpr std::uint32_t kAddiX2X0Imm10 {0x00A00113};
 constexpr std::uint32_t kAddiX2X0Imm33 {0x02100113};
 constexpr std::uint32_t kAddiX2X0ImmMinus1 {0xFFF00113};
 
@@ -661,34 +662,144 @@ TEST_F(CpuStoreTest, IllegalFunct3ThrowsAndChangesNothing) {
     EXPECT_EQ(m_cpu.pc(), kStartPc);
 }
 
-class CpuBranchTest : public CpuTest {};
+class CpuBranchTest : public CpuTest {
+protected:
+    void setOperands(const std::uint32_t setX1, const std::uint32_t setX2) {
+        runInstruction(setX1);
+        runInstruction(setX2);
+        ASSERT_EQ(m_cpu.pc(), s_kBranchPc);
+    }
+
+    static constexpr std::uint32_t s_kBranchPc {8};
+};
+
+constexpr std::uint32_t kPcAfterTakenBranch {16};
+constexpr std::uint32_t kPcAfterNotTakenBranch {12};
+constexpr std::uint32_t kPcAfterBackwardBranch {0};
 
 constexpr std::uint32_t kBeqX1X2Offset8 {0x00208463};
-constexpr std::uint32_t kAddiX2X0Imm10 {0x00a00113};
+constexpr std::uint32_t kBneX1X2Offset8 {0x00209463};
+constexpr std::uint32_t kBltX1X2Offset8 {0x0020C463};
+constexpr std::uint32_t kBgeX1X2Offset8 {0x0020D463};
+constexpr std::uint32_t kBltuX1X2Offset8 {0x0020E463};
+constexpr std::uint32_t kBgeuX1X2Offset8 {0x0020F463};
+constexpr std::uint32_t kBeqX1X2OffsetMinus8 {0xFE208CE3};
 constexpr std::uint32_t kBeqX1X2Offset6 {0x00208363};
+constexpr std::uint32_t kBranchWithIllegalFunct3 {0x00002063};
 
-TEST_F(CpuBranchTest, BeqWithImm8Adds8ToPC) {
-    EXPECT_EQ(m_cpu.pc(), 0);
-
-    runInstruction(kAddiX1X0Imm10);
-    runInstruction(kAddiX2X0Imm10);
-    EXPECT_EQ(m_cpu.pc(), 8);
-
+TEST_F(CpuBranchTest, BeqTakenWhenEqual) {
+    setOperands(kAddiX1X0Imm10, kAddiX2X0Imm10);
     runInstruction(kBeqX1X2Offset8);
-    EXPECT_EQ(m_cpu.pc(), 16);
+
+    EXPECT_EQ(m_cpu.pc(), kPcAfterTakenBranch);
 }
 
-TEST_F(CpuBranchTest, BeqWithImm6ThrowsAndLeavesPCUntouched) {
-    EXPECT_EQ(m_cpu.pc(), 0);
+TEST_F(CpuBranchTest, BeqNotTakenWhenDifferent) {
+    setOperands(kAddiX1X0Imm10, kAddiX2X0Imm1);
+    runInstruction(kBeqX1X2Offset8);
 
-    runInstruction(kAddiX1X0Imm10);
-    runInstruction(kAddiX2X0Imm10);
-    EXPECT_EQ(m_cpu.pc(), 8);
+    EXPECT_EQ(m_cpu.pc(), kPcAfterNotTakenBranch);
+}
 
-    const std::uint32_t pcBeforeStore {m_cpu.pc()};
-    m_memory.write32(pcBeforeStore, kBeqX1X2Offset6);
+TEST_F(CpuBranchTest, BneTakenWhenDifferent) {
+    setOperands(kAddiX1X0Imm10, kAddiX2X0Imm1);
+    runInstruction(kBneX1X2Offset8);
+
+    EXPECT_EQ(m_cpu.pc(), kPcAfterTakenBranch);
+}
+
+TEST_F(CpuBranchTest, BneNotTakenWhenEqual) {
+    setOperands(kAddiX1X0Imm10, kAddiX2X0Imm10);
+    runInstruction(kBneX1X2Offset8);
+
+    EXPECT_EQ(m_cpu.pc(), kPcAfterNotTakenBranch);
+}
+
+TEST_F(CpuBranchTest, BltComparesSigned) {
+    setOperands(kAddiX1X0ImmMinus1, kAddiX2X0Imm1);
+    runInstruction(kBltX1X2Offset8);
+
+    EXPECT_EQ(m_cpu.pc(), kPcAfterTakenBranch);
+}
+
+TEST_F(CpuBranchTest, BltNotTakenWhenEqual) {
+    setOperands(kAddiX1X0Imm10, kAddiX2X0Imm10);
+    runInstruction(kBltX1X2Offset8);
+
+    EXPECT_EQ(m_cpu.pc(), kPcAfterNotTakenBranch);
+}
+
+TEST_F(CpuBranchTest, BgeTakenWhenEqual) {
+    setOperands(kAddiX1X0Imm10, kAddiX2X0Imm10);
+    runInstruction(kBgeX1X2Offset8);
+
+    EXPECT_EQ(m_cpu.pc(), kPcAfterTakenBranch);
+}
+
+TEST_F(CpuBranchTest, BgeComparesSigned) {
+    setOperands(kAddiX1X0ImmMinus1, kAddiX2X0Imm1);
+    runInstruction(kBgeX1X2Offset8);
+
+    EXPECT_EQ(m_cpu.pc(), kPcAfterNotTakenBranch);
+}
+
+TEST_F(CpuBranchTest, BltuComparesUnsigned) {
+    setOperands(kAddiX1X0ImmMinus1, kAddiX2X0Imm1);
+    runInstruction(kBltuX1X2Offset8);
+
+    EXPECT_EQ(m_cpu.pc(), kPcAfterNotTakenBranch);
+}
+
+TEST_F(CpuBranchTest, BltuTakenWhenUnsignedLess) {
+    setOperands(kAddiX1X0Imm1, kAddiX2X0Imm10);
+    runInstruction(kBltuX1X2Offset8);
+
+    EXPECT_EQ(m_cpu.pc(), kPcAfterTakenBranch);
+}
+
+TEST_F(CpuBranchTest, BgeuComparesUnsigned) {
+    setOperands(kAddiX1X0ImmMinus1, kAddiX2X0Imm1);
+    runInstruction(kBgeuX1X2Offset8);
+
+    EXPECT_EQ(m_cpu.pc(), kPcAfterTakenBranch);
+}
+
+TEST_F(CpuBranchTest, BgeuNotTakenWhenUnsignedLess) {
+    setOperands(kAddiX1X0Imm1, kAddiX2X0Imm10);
+    runInstruction(kBgeuX1X2Offset8);
+
+    EXPECT_EQ(m_cpu.pc(), kPcAfterNotTakenBranch);
+}
+
+TEST_F(CpuBranchTest, NegativeOffsetJumpsBackwards) {
+    setOperands(kAddiX1X0Imm10, kAddiX2X0Imm10);
+    runInstruction(kBeqX1X2OffsetMinus8);
+
+    EXPECT_EQ(m_cpu.pc(), kPcAfterBackwardBranch);
+}
+
+TEST_F(CpuBranchTest, MisalignedTakenBranchThrowsAndLeavesPcUnchanged) {
+    setOperands(kAddiX1X0Imm10, kAddiX2X0Imm10);
+    m_memory.write32(s_kBranchPc, kBeqX1X2Offset6);
 
     EXPECT_THROW(m_cpu.step(), std::invalid_argument);
-    EXPECT_EQ(pcBeforeStore, 8);
+
+    EXPECT_EQ(m_cpu.pc(), s_kBranchPc);
 }
+
+TEST_F(CpuBranchTest, MisalignedNotTakenBranchDoesNotThrow) {
+    setOperands(kAddiX1X0Imm10, kAddiX2X0Imm1);
+    runInstruction(kBeqX1X2Offset6);
+
+    EXPECT_EQ(m_cpu.pc(), kPcAfterNotTakenBranch);
+}
+
+TEST_F(CpuBranchTest, IllegalFunct3ThrowsAndLeavesPcUnchanged) {
+    m_memory.write32(kStartPc, kBranchWithIllegalFunct3);
+
+    EXPECT_THROW(m_cpu.step(), std::invalid_argument);
+
+    EXPECT_EQ(m_cpu.pc(), kStartPc);
+}
+
 }
